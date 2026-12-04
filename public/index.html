@@ -231,6 +231,31 @@
     }
 
     newCard();
-  </script>
+  </script><script type="module">
+  import { initializeApp } from "https://www.gstatic.com/firebasejs/13.4.0/firebase-app.js";
+  import {
+    getDatabase,
+    ref,
+    set,
+    onValue
+  } from "https://www.gstatic.com/firebasejs/13.4.0/firebase-database.js";
+
+  const firebaseConfig = {
+    apiKey: "AIzaSyAMqMqVnQwP3Wmu43qER6o_0yha9TZN43g",
+    authDomain: "hbingo-fc525.firebaseapp.com",
+    databaseURL: "https://hbingo-fc525-default-rtdb.firebaseio.com",
+    projectId: "hbingo-fc525",
+    storageBucket: "hbingo-fc525.firebasestorage.app",
+    messagingSenderId: "575029475746",
+    appId: "1:575029475746:web:94c4be4ae7106c03bfdafb",
+    measurementId: "G-B57G1S8D32"
+  };
+
+  const app = initializeApp(firebaseConfig);
+  const database = getDatabase(app);
+
+  // Firebase database connection
+  console.log("HBingo Firebase connected!");
+</script>
 </body>
 </html>
