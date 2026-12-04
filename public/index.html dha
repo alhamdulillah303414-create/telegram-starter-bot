@@ -1,0 +1,236 @@
+
+<!DOCTYPE html>
+<html lang="om">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>HBingo 🎱</title>
+  <style>
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      padding: 20px 12px;
+      background: #101827;
+      color: white;
+      font-family: Arial, sans-serif;
+      text-align: center;
+    }
+    .app {
+      max-width: 440px;
+      margin: auto;
+      background: #1c293b;
+      padding: 18px;
+      border-radius: 18px;
+    }
+    h1 { color: #f5c542; margin: 5px; }
+    p { color: #cbd5e1; }
+    .controls {
+      display: flex;
+      gap: 8px;
+      justify-content: center;
+      flex-wrap: wrap;
+      margin: 15px 0;
+    }
+    button {
+      border: 0;
+      border-radius: 9px;
+      padding: 11px 15px;
+      font-weight: bold;
+      cursor: pointer;
+    }
+    .action { background: #f5c542; color: #172033; }
+    .reset { background: #475569; color: white; }
+    .letters, .board {
+      display: grid;
+      grid-template-columns: repeat(5, 1fr);
+      gap: 6px;
+    }
+    .letters div {
+      background: #e5ad21;
+      color: #172033;
+      padding: 12px 0;
+      border-radius: 8px;
+      font-weight: bold;
+      font-size: 20px;
+    }
+    .cell {
+      min-width: 0;
+      aspect-ratio: 1;
+      background: #e2e8f0;
+      color: #172033;
+      border-radius: 8px;
+      font-size: 19px;
+      font-weight: bold;
+      padding: 0;
+    }
+    .cell.marked {
+      background: #16a34a;
+      color: white;
+    }
+    .cell.free {
+      background: #f5c542;
+      color: #172033;
+    }
+    #message {
+      min-height: 28px;
+      margin-top: 16px;
+      color: #86efac;
+      font-weight: bold;
+    }
+    select {
+      padding: 9px;
+      border-radius: 8px;
+      background: white;
+    }
+  </style>
+</head>
+<body>
+  <main class="app">
+    <h1>🎱 HBingo</h1>
+    <p id="subtitle">Baga gara tapha Bingo dhuftan!</p>
+
+    <select id="language" onchange="changeLanguage()">
+      <option value="om">Afaan Oromoo</option>
+      <option value="am">አማርኛ</option>
+    </select>
+
+    <div class="controls">
+      <button class="action" onclick="newCard()" id="newBtn">Kaardii Haaraa</button>
+      <button class="reset" onclick="resetCard()" id="resetBtn">Reset</button>
+    </div>
+
+    <div class="letters">
+      <div>B</div><div>I</div><div>N</div><div>G</div><div>O</div>
+    </div>
+
+    <div class="board" id="board"></div>
+    <div id="message" aria-live="polite"></div>
+  </main>
+
+  <script>
+    const words = {
+      om: {
+        subtitle: "Baga gara tapha Bingo dhuftan!",
+        new: "Kaardii Haaraa",
+        reset: "Reset",
+        free: "BILISA",
+        win: "🎉 BINGO! Injifatte!",
+        marked: "Lakkoofsa kana mallatteessite."
+      },
+      am: {
+        subtitle: "ወደ ቢንጎ ጨዋታ እንኳን በደህና መጡ!",
+        new: "አዲስ ካርድ",
+        reset: "አጽዳ",
+        free: "ነፃ",
+        win: "🎉 ቢንጎ! አሸንፈዋል!",
+        marked: "ቁጥሩን ምልክት አድርገዋል።"
+      }
+    };
+
+    let lang = "om";
+    let numbers = [];
+    let marked = new Set([12]);
+
+    function randomNumbers(min, max, count) {
+      const pool = [];
+      for (let i = min; i <= max; i++) pool.push(i);
+
+      for (let i = pool.length - 1; i > 0; i--) {
+        const j = Math.floor(Math.random() * (i + 1));
+        [pool[i], pool[j]] = [pool[j], pool[i]];
+      }
+      return pool.slice(0, count);
+    }
+
+    function newCard() {
+      numbers = [
+        ...randomNumbers(1, 15, 5),
+        ...randomNumbers(16, 30, 5),
+        ...randomNumbers(31, 45, 5),
+        ...randomNumbers(46, 60, 5),
+        ...randomNumbers(61, 75, 5)
+      ];
+
+      const board = [];
+      for (let row = 0; row < 5; row++) {
+        for (let col = 0; col < 5; col++) {
+          board.push(numbers[col * 5 + row]);
+        }
+      }
+
+      numbers = board;
+      marked = new Set([12]);
+      render();
+    }
+
+    function render() {
+      const board = document.getElementById("board");
+      board.innerHTML = "";
+
+      numbers.forEach((number, index) => {
+        const cell = document.createElement("button");
+        cell.className = "cell";
+        cell.textContent = index === 12 ? words[lang].free : number;
+
+        if (marked.has(index)) {
+          cell.classList.add(index === 12 ? "free" : "marked");
+        }
+
+        cell.onclick = () => toggleCell(index);
+        cell.setAttribute("aria-label", index === 12 ? words[lang].free : number);
+        board.appendChild(cell);
+      });
+    }
+
+    function toggleCell(index) {
+      if (index === 12) return;
+
+      if (marked.has(index)) {
+        marked.delete(index);
+      } else {
+        marked.add(index);
+      }
+
+      render();
+
+      if (checkBingo()) {
+        document.getElementById("message").textContent = words[lang].win;
+      } else {
+        document.getElementById("message").textContent = words[lang].marked;
+      }
+    }
+
+    function checkBingo() {
+      for (let r = 0; r < 5; r++) {
+        if ([0,1,2,3,4].every(c => marked.has(r * 5 + c))) return true;
+      }
+
+      for (let c = 0; c < 5; c++) {
+        if ([0,1,2,3,4].every(r => marked.has(r * 5 + c))) return true;
+      }
+
+      if ([0,6,12,18,24].every(i => marked.has(i))) return true;
+      if ([4,8,12,16,20].every(i => marked.has(i))) return true;
+
+      return false;
+    }
+
+    function resetCard() {
+      marked = new Set([12]);
+      document.getElementById("message").textContent = "";
+      render();
+    }
+
+    function changeLanguage() {
+      lang = document.getElementById("language").value;
+      document.getElementById("subtitle").textContent = words[lang].subtitle;
+      document.getElementById("newBtn").textContent = words[lang].new;
+      document.getElementById("resetBtn").textContent = words[lang].reset;
+      document.getElementById("message").textContent = "";
+      render();
+    }
+
+    newCard();
+  </script>
+</body>
+</html>
