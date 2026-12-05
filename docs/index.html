@@ -1,0 +1,259 @@
+<!DOCTYPE html>  <html lang="om">  
+<head>  
+<meta charset="UTF-8">  
+<meta name="viewport" content="width=device-width, initial-scale=1">  
+<title>HBingo Multiplayer 🎱</title>  
+<style>  
+*{box-sizing:border-box}  
+body{margin:0;padding:16px;background:#101827;color:white;font-family:Arial;text-align:center}  
+.app{max-width:460px;margin:auto;background:#1c293b;padding:18px;border-radius:18px}  
+h1{color:#f5c542}  
+input,select,button{padding:12px;border:0;border-radius:9px;margin:5px}  
+input{width:90%;max-width:300px}  
+button{font-weight:bold;cursor:pointer}  
+.action{background:#f5c542;color:#172033}  
+.reset{background:#475569;color:white}  
+.board,.letters{display:grid;grid-template-columns:repeat(5,1fr);gap:6px;margin-top:8px}  
+.letters div{background:#e5ad21;color:#172033;padding:12px;font-weight:bold}  
+.cell{aspect-ratio:1;background:#e2e8f0;color:#172033;font-size:18px;padding:0}  
+.marked{background:#16a34a;color:white}  
+.free{background:#f5c542}  
+#message{color:#86efac;min-height:30px;margin:12px}  
+</style>  
+</head>  
+<body>  
+<main class="app">  
+<h1>🎱 HBINGO</h1>  
+<p id="subtitle">Baga gara tapha Bingo dhuftan!</p>  <select id="language">  
+<option value="om">Afaan Oromoo</option>  
+<option value="am">አማርኛ</option>  
+</select>  <h3>👤 Player</h3>  
+<input id="playerName" placeholder="Maqaa kee">  
+<br>  
+<button class="action" id="createBtn">Create Room</button>  
+<br>  
+<input id="roomInput" placeholder="Room ID">  
+<button class="action" id="joinBtn">Join Room</button>  <h3 id="roomInfo">Room hin uumamne</h3>  
+<p id="players">Players: 0</p>  <button class="action" id="callBtn" hidden>🎱 Call Number</button>
+
+<h2 id="currentNumber">--</h2>  
+<p id="calledNumbers"></p>  <h3>🎟️ Bingo Card</h3>  
+<div class="letters">  
+<div>B</div><div>I</div><div>N</div><div>G</div><div>O</div>  
+</div>  
+<div class="board" id="board"></div>  <button class="reset" id="newBtn">Kaardii Haaraa</button>
+
+<p id="message"></p>  
+</main>  <script type="module">  
+import {initializeApp}  
+from "https://www.gstatic.com/firebasejs/13.4.0/firebase-app.js";  
+import {  
+ getDatabase,ref,set,push,onValue,update,get  
+} from "https://www.gstatic.com/firebasejs/13.4.0/firebase-database.js";  
+import {  
+ getAuth,signInAnonymously  
+} from "https://www.gstatic.com/firebasejs/13.4.0/firebase-auth.js";  
+  
+const app=initializeApp({  
+ apiKey:"AIzaSyAMqMqVnQwP3Wmu43qER6o_0yha9TZN43g",  
+ authDomain:"hbingo-fc525.firebaseapp.com",  
+ databaseURL:"https://hbingo-fc525-default-rtdb.firebaseio.com",  
+ projectId:"hbingo-fc525",  
+ storageBucket:"hbingo-fc525.firebasestorage.app",  
+ messagingSenderId:"575029475746",  
+ appId:"1:575029475746:web:94c4be4ae7106c03bfdafb"  
+});  
+  
+const db=getDatabase(app);  
+const auth=getAuth(app);  
+let uid=null,roomId=null,isHost=false;  
+let numbers=[],marked=new Set([12]),lang="om";  
+let unsubRoom=null,unsubPlayers=null;  
+  
+const $=id=>document.getElementById(id);  
+  
+const words={  
+ om:{  
+ free:"BILISA",  
+ win:"🎉 BINGO! INJIFATTE!",  
+ joined:"Tapha keessatti makameetta!",  
+ error:"Dogoggorri uumame."  
+ },  
+ am:{  
+ free:"ነፃ",  
+ win:"🎉 ቢንጎ! አሸንፈዋል!",  
+ joined:"ወደ ጨዋታው ተቀላቅለዋል!",  
+ error:"ስህተት ተፈጥሯል።"  
+ }  
+};  
+  
+function message(t){$("message").textContent=t;}  
+  
+try{  
+ const result=await signInAnonymously(auth);  
+ uid=result.user.uid;  
+ message("Firebase connected!");  
+}catch(e){  
+ message("Firebase: "+e.message);  
+}  
+  
+function randomNumbers(min,max,count){  
+ const a=Array.from({length:max-min+1},(_,i)=>i+min);  
+ for(let i=a.length-1;i>0;i--){  
+  const j=Math.floor(Math.random()*(i+1));  
+  [a[i],a[j]]=[a[j],a[i]];  
+ }  
+ return a.slice(0,count);  
+}  
+  
+function newCard(){  
+ const cols=[  
+ randomNumbers(1,15,5),  
+ randomNumbers(16,30,5),  
+ randomNumbers(31,45,5),  
+ randomNumbers(46,60,5),  
+ randomNumbers(61,75,5)  
+ ];  
+ numbers=[];  
+ for(let r=0;r<5;r++)  
+ for(let c=0;c<5;c++)numbers.push(cols[c][r]);  
+ marked=new Set([12]);  
+ render();  
+ message("");  
+}  
+  
+function render(){  
+ $("board").innerHTML="";  
+ numbers.forEach((n,i)=>{  
+ const b=document.createElement("button");  
+ b.className="cell";  
+ b.textContent=i===12?words[lang].free:n;  
+ if(marked.has(i))b.classList.add(i===12?"free":"marked");  
+ b.onclick=()=>{  
+ if(i===12)return;  
+ if(marked.has(i))marked.delete(i);  
+ else marked.add(i);  
+ render();  
+ if(checkBingo())message(words[lang].win);  
+ };  
+ $("board").appendChild(b);  
+ });  
+}  
+  
+function checkBingo(){  
+ const lines=[];  
+ for(let r=0;r<5;r++)  
+ lines.push([0,1,2,3,4].map(c=>r*5+c));  
+ for(let c=0;c<5;c++)  
+ lines.push([0,1,2,3,4].map(r=>r*5+c));  
+ lines.push([0,6,12,18,24],[4,8,12,16,20]);  
+ return lines.some(line=>line.every(i=>marked.has(i)));  
+}  
+  
+async function createRoom(){  
+ if(!uid)return message("Firebase hin walqabanne!");  
+ const name=$("playerName").value.trim();  
+ if(!name)return message("Maqaa kee galchi!");  
+  
+ try{  
+ const roomRef=push(ref(db,"rooms"));  
+ roomId=roomRef.key;  
+ isHost=true;  
+ await set(roomRef,{  
+ host:uid,  
+ currentNumber:null,  
+ calledNumbers:[],  
+ status:"waiting",  
+ createdAt:Date.now()  
+ });  
+ await set(ref(db,`rooms/${roomId}/players/${uid}`),{  
+ name,joinedAt:Date.now()  
+ });  
+ $("roomInput").value=roomId;  
+ enterRoom();  
+ }catch(e){message(e.message);}  
+}  
+  
+async function joinRoom(){  
+ if(!uid)return message("Firebase hin walqabanne!");  
+ const name=$("playerName").value.trim();  
+ const id=$("roomInput").value.trim();  
+ if(!name||!id)return message("Maqaa fi Room ID galchi!");  
+  
+ try{  
+ const roomRef=ref(db,`rooms/${id}`);  
+ const snap=await get(roomRef);  
+ if(!snap.exists())return message("Room hin argamne!");  
+ if(snap.val().status==="finished")return message("Taphi kun xumurameera!");  
+ roomId=id;  
+ isHost=false;  
+ await set(ref(db,`rooms/${id}/players/${uid}`),{  
+ name,joinedAt:Date.now()  
+ });  
+ enterRoom();  
+ }catch(e){message(e.message);}  
+}  
+  
+function enterRoom(){  
+ if(unsubRoom)unsubRoom();  
+ if(unsubPlayers)unsubPlayers();  
+  
+ $("roomInfo").textContent="Room ID: "+roomId;  
+ $("callBtn").hidden=!isHost;  
+ message(words[lang].joined);  
+  
+ unsubRoom=onValue(ref(db,`rooms/${roomId}`),snap=>{  
+ const d=snap.val();  
+ if(!d)return;  
+ $("currentNumber").textContent=d.currentNumber??"--";  
+ $("calledNumbers").textContent=  
+ "Called: "+(d.calledNumbers||[]).join(", ");  
+ });  
+  
+ unsubPlayers=onValue(ref(db,`rooms/${roomId}/players`),snap=>{  
+ const p=snap.val()||{};  
+ $("players").textContent=  
+ "Players ("+Object.keys(p).length+"): "+  
+ Object.values(p).map(x=>x.name).join(", ");  
+ });  
+}  
+  
+async function callNumber(){  
+ if(!isHost||!roomId)return;  
+ try{  
+ const roomRef=ref(db,`rooms/${roomId}`);  
+ const snap=await get(roomRef);  
+ const data=snap.val();  
+ if(!data||data.host!==uid)return;  
+  
+ const called=data.calledNumbers||[];  
+ const remaining=Array.from({length:75},(_,i)=>i+1)  
+ .filter(n=>!called.includes(n));  
+  
+ if(!remaining.length)return message("Lakkoofsi hundi waamameera!");  
+  
+ const number=remaining[Math.floor(Math.random()*remaining.length)];  
+ await update(roomRef,{  
+ currentNumber:number,  
+ calledNumbers:[...called,number],  
+ status:"playing"  
+ });  
+ }catch(e){message(e.message);}  
+}  
+  
+$("createBtn").onclick=createRoom;  
+$("joinBtn").onclick=joinRoom;  
+$("callBtn").onclick=callNumber;  
+$("newBtn").onclick=newCard;  
+  
+$("language").onchange=()=>{  
+ lang=$("language").value;  
+ $("subtitle").textContent=lang==="om"  
+ ?"Baga gara tapha Bingo dhuftan!"  
+ :"ወደ ቢንጎ ጨዋታ እንኳን በደህና መጡ!";  
+ render();  
+};  
+  
+newCard();  
+</script>  </body>  
+</html>
