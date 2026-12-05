@@ -1,286 +1,308 @@
+const games = new Map();
 
-const games = new Map()
-
-const MAX_PLAYERS = 20
-const MIN_PLAYERS = 2
+const MAX_PLAYERS = 20;
+const MIN_PLAYERS = 2;
 
 const messages = {
-  welcome: "🎱 Baga gara HBingo dhuftan! /help tuqaa ajajoota ilaalaa.\n\n🎱 እንኳን ወደ HBingo በደህና መጡ! /help በመጫን ትእዛዞችን ይመልከቱ።",
+  welcome:
+    "🎱 Baga gara HBingo dhuftan!\n" +
+    "🎱 እንኳን ወደ HBingo በደህና መጡ!",
   help:
-    "🎮 HBingo Commands:\n" +
-    "/newgame - Tapha haaraa bani / አዲስ ጨዋታ ጀምር\n" +
-    "/join - Tapha seeni / ጨዋታውን ተቀላቀል\n" +
-    "/startgame - Tapha jalqabi / ጨዋታውን ጀምር\n" +
-    "/next - Lakkoofsa itti aanu waami / ቀጣይ ቁጥር ጥራ\n" +
-    "/card - Kaardii kee ilaali / ካርድህን ተመልከት\n" +
-    "/bingo - Injifannoo kee mirkaneessi / አሸናፊነትህን አረጋግጥ\n" +
-    "/leave - Tapha keessaa ba'i / ከጨዋታው ውጣ\n" +
-    "/endgame - Tapha xumuri / ጨዋታውን ጨርስ",
-}
+    "🎮 HBingo\n" +
+    "🎮 /newgame - Tapha haaraa / አዲስ ጨዋታ\n" +
+    "🎮 /join - Tapha seeni / ተቀላቀል\n" +
+    "🎮 /startgame - Tapha jalqabi / ጀምር\n" +
+    "🎮 /next - Lakkoofsa waami / ቁጥር ጥራ\n" +
+    "🎮 /card - Kaardii kee / ካርድህ\n" +
+    "🎮 /bingo - Injifannoo / አሸናፊነት\n" +
+    "🎮 /endgame - Tapha xumuri / ጨዋታ ጨርስ",
+};
 
 function makeCard() {
-  const ranges = [
-    [1, 15],
-    [16, 30],
-    [31, 45],
-    [46, 60],
-    [61, 75],
-  ]
-
+  const ranges = [[1, 15], [16, 30], [31, 45], [46, 60], [61, 75]];
   const columns = ranges.map(([min, max]) => {
-    const nums = []
-    while (nums.length < 5) {
-      const n = Math.floor(Math.random() * (max - min + 1)) + min
-      if (!nums.includes(n)) nums.push(n)
+    const values = [];
+    while (values.length < 5) {
+      const n = Math.floor(Math.random() * (max - min + 1)) + min;
+      if (!values.includes(n)) values.push(n);
     }
-    return nums
-  })
-
-  const card = Array.from({ length: 5 }, (_, row) =>
-    Array.from({ length: 5 }, (_, col) => columns[col][row])
-  )
-
-  card[2][2] = "FREE"
-  return card
+    return values;
+  });
+  const card = Array.from({ length: 5 }, (_, r) =>
+    Array.from({ length: 5 }, (_, c) => columns[c][r])
+  );
+  card[2][2] = "FREE";
+  return card;
 }
 
-function formatCard(card) {
-  const headers = [" B ", " I ", " N ", " G ", " O "]
-  const lines = [headers.join(" | ")]
-
-  for (const row of card) {
-    lines.push(
-      row.map((n) => String(n).padStart(4, " ")).join(" | ")
-    )
-  }
-
-  return "🎟️ Kaardii Bingo / የቢንጎ ካርድ\n\n" +
-    "```text\n" + lines.join("\n") + "\n```"
+function mainKeyboard() {
+  return {
+    reply_markup: {
+      inline_keyboard: [
+        [{ text: "🎮 Tapha Taphadhu / ጨዋታ ተጫወት", callback_data: "game:new" }],
+        [{ text: "📖 Gargaarsa / እርዳታ", callback_data: "game:help" }],
+      ],
+    },
+  };
 }
 
-function hasBingo(card, called) {
+function gameKeyboard() {
+  return {
+    reply_markup: {
+      inline_keyboard: [
+        [{ text: "👥 Tapha Seeni / ተቀላቀል", callback_data: "game:join" }],
+        [{ text: "🚀 Tapha Jalqabi / ጀምር", callback_data: "game:start" }],
+        [{ text: "🔢 Lakkoofsa Haaraa / ቀጣይ ቁጥር", callback_data: "game:next" }],
+        [{ text: "🎟️ Kaardii Koo / ካርዴ", callback_data: "game:card" }],
+        [{ text: "🏆 BINGO!", callback_data: "game:bingo" }],
+        [{ text: "🛑 Tapha Xumuri / ጨርስ", callback_data: "game:end" }],
+      ],
+    },
+  };
+}
+
+function cardKeyboard(player, called) {
+  const rows = player.card.map((row, r) =>
+    row.map((value, c) => {
+      const marked = value === "FREE" || player.marked.has(value);
+      const text = value === "FREE" ? "⭐ FREE" : `${marked ? "✅ " : ""}${value}`;
+      return {
+        text,
+        callback_data: value === "FREE" ? "card:free" : `card:mark:${r}:${c}`,
+      };
+    })
+  );
+  rows.push([{ text: "🏆 BINGO! / አሸንፌያለሁ", callback_data: "game:bingo" }]);
+  return { reply_markup: { inline_keyboard: rows } };
+}
+
+function hasBingo(player) {
   const marked = (r, c) =>
-    card[r][c] === "FREE" || called.has(card[r][c])
+    player.card[r][c] === "FREE" || player.marked.has(player.card[r][c]);
+  const lines = [];
+  for (let r = 0; r < 5; r++) lines.push(Array.from({ length: 5 }, (_, c) => [r, c]));
+  for (let c = 0; c < 5; c++) lines.push(Array.from({ length: 5 }, (_, r) => [r, c]));
+  lines.push(Array.from({ length: 5 }, (_, i) => [i, i]));
+  lines.push(Array.from({ length: 5 }, (_, i) => [i, 4 - i]));
+  return lines.some(line => line.every(([r, c]) => marked(r, c)));
+}
 
-  const lines = []
+function calledText(game) {
+  return [...game.called].sort((a, b) => a - b).join(", ") || "—";
+}
 
-  for (let r = 0; r < 5; r++) {
-    lines.push(Array.from({ length: 5 }, (_, c) => [r, c]))
+async function sendCard(ctx, game, userId) {
+  const player = game.players.get(userId);
+  if (!player) return;
+  const sent = await ctx.reply(
+    `🎟️ ${player.name} — Kaardii Bingo / የቢንጎ ካርድ`,
+    cardKeyboard(player, game.called)
+  );
+  player.cardMessageId = sent.message_id;
+}
+
+async function createGame(ctx) {
+  const chatId = ctx.chat.id;
+  if (games.has(chatId)) {
+    return ctx.reply("Taphiin duraan jira. /endgame godhi.\nየቀድሞ ጨዋታ አለ። /endgame ይጠቀሙ።");
   }
 
-  for (let c = 0; c < 5; c++) {
-    lines.push(Array.from({ length: 5 }, (_, r) => [r, c]))
-  }
+  const game = {
+    host: ctx.from.id,
+    players: new Map(),
+    called: new Set(),
+    started: false,
+  };
+  games.set(chatId, game);
 
-  lines.push(Array.from({ length: 5 }, (_, i) => [i, i]))
-  lines.push(Array.from({ length: 5 }, (_, i) => [i, 4 - i]))
+  game.players.set(ctx.from.id, {
+    name: ctx.from.first_name || "Player",
+    card: makeCard(),
+    marked: new Set(),
+    cardMessageId: null,
+  });
 
-  return lines.some((line) =>
-    line.every(([r, c]) => marked(r, c))
-  )
+  await ctx.reply(
+    "🎱 Tapha haaraan baname! / አዲስ ጨዋታ ተፈጥሯል!\n\n" +
+    "Taphattoonni button 'Tapha Seeni' tuqanii haa seenan.\n" +
+    "ሌሎች ተጫዋቾች 'ተቀላቀል' የሚለውን ይጫኑ።\n\n" +
+    `Taphattoota: 1/${MAX_PLAYERS} · 2 hanga 20 / ከ2 እስከ20`,
+    gameKeyboard()
+  );
+  await sendCard(ctx, game, ctx.from.id);
 }
 
 export function registerCommands(bot) {
-  bot.command("start", (ctx) => ctx.reply(messages.welcome))
-  bot.command("help", (ctx) => ctx.reply(messages.help))
+  bot.command("start", ctx => ctx.reply(messages.welcome, mainKeyboard()));
+  bot.command("help", ctx => ctx.reply(messages.help, mainKeyboard()));
+  bot.command("newgame", createGame);
 
-  bot.command("newgame", async (ctx) => {
-    const chatId = ctx.chat.id
+  bot.command("join", async ctx => {
+    const game = games.get(ctx.chat.id);
+    if (!game) return ctx.reply("Jalqaba /newgame godhi. / መጀመሪያ /newgame ይጠቀሙ።");
+    if (game.started) return ctx.reply("Taphi jalqabameera. / ጨዋታው ተጀምሯል።");
+    if (game.players.has(ctx.from.id)) return ctx.reply("Duraan seenteetta! / አስቀድመህ ተቀላቅለሃል!");
+    if (game.players.size >= MAX_PLAYERS) return ctx.reply("Taphattoonni 20 guutamaniiru. / 20 ተጫዋቾች ሞልተዋል።");
 
-    if (games.has(chatId)) {
-      return ctx.reply(
-        "Taphiin duraanii ammallee jira. /endgame godhi.\n" +
-        "የቀድሞው ጨዋታ አሁንም እየተካሄደ ነው። /endgame ይጠቀሙ።"
-      )
-    }
-
-    const game = {
-      host: ctx.from.id,
-      players: new Map(),
-      called: new Set(),
-      started: false,
-      lastNumber: null,
-    }
-
-    games.set(chatId, game)
-
-    await ctx.reply(
-      "🎱 Tapha haaraan baname!\n" +
-      "🎱 አዲስ ጨዋታ ተጀምሯል!\n\n" +
-      "Taphattoonni /join jedhuun haa seenan.\n" +
-      "ተጫዋቾች /join በመጻፍ ይቀላቀሉ።\n\n" +
-      "Namni tapha bane: " +
-      (ctx.from.first_name || "Player") +
-      "\nTaphattoota: 2 hanga 20 / ከ2 እስከ20\n\n" +
-      "Erga namoonni seenanii booda, hoogganaan /startgame haa jedhu."
-    )
-  })
-
-  bot.command("join", async (ctx) => {
-    const game = games.get(ctx.chat.id)
-
-    if (!game) {
-      return ctx.reply(
-        "Tapha hin jiru. /newgame godhi.\n" +
-        "ጨዋታ የለም። /newgame ይጠቀሙ።"
-      )
-    }
-
-    if (game.started) {
-      return ctx.reply(
-        "Tapha jalqabame keessa seenuun hin danda'amu.\n" +
-        "ጨዋታው ከተጀመረ በኋላ መቀላቀል አይቻልም።"
-      )
-    }
-
-    const userId = ctx.from.id
-
-    if (game.players.has(userId)) {
-      return ctx.reply("Ati duraan tapha keessa jirta! / አስቀድመህ ተቀላቅለሃል!")
-    }
-
-    if (game.players.size >= MAX_PLAYERS) {
-      return ctx.reply("Tapha keessatti namoonni 20 guutamaniiru. / 20 ተጫዋቾች ሞልተዋል።")
-    }
-
-    const player = {
+    game.players.set(ctx.from.id, {
       name: ctx.from.first_name || "Player",
       card: makeCard(),
-    }
-
-    game.players.set(userId, player)
-
+      marked: new Set(),
+      cardMessageId: null,
+    });
     await ctx.reply(
-      "✅ " + player.name + " tapha seene!\n" +
-      "✅ " + player.name + " ጨዋታውን ተቀላቅሏል!\n" +
-      "Taphattoota: " + game.players.size + "/" + MAX_PLAYERS
-    )
+      `✅ ${ctx.from.first_name || "Player"} tapha seene! / ተቀላቅሏል!\n` +
+      `Taphattoota: ${game.players.size}/${MAX_PLAYERS}`,
+      gameKeyboard()
+    );
+    await sendCard(ctx, game, ctx.from.id);
+  });
 
-    await ctx.reply(formatCard(player.card), {
-      parse_mode: "Markdown",
-    })
-  })
+  bot.command("startgame", async ctx => {
+    const game = games.get(ctx.chat.id);
+    if (!game) return ctx.reply("Jalqaba /newgame godhi.");
+    if (ctx.from.id !== game.host) return ctx.reply("Namni tapha bane qofa jalqaba. / አስተናጋጁ ብቻ ይጀምር።");
+    if (game.started) return ctx.reply("Taphi jalqabameera. / ጨዋታው ተጀምሯል።");
+    if (game.players.size < MIN_PLAYERS) return ctx.reply("Taphattoonni yoo xiqqaate 2 ta'uu qabu. / ቢያንስ 2 ተጫዋቾች ያስፈልጋሉ።");
+    game.started = true;
+    await ctx.reply("🚀 Taphi jalqabame! Kaardii kee irratti lakkoofsa waamame tuqi.\n🚀 ጨዋታው ተጀምሯል! የተጠራውን ቁጥር በካርድህ ላይ ጫን።", gameKeyboard());
+  });
 
-  bot.command("startgame", async (ctx) => {
-    const game = games.get(ctx.chat.id)
+  bot.command("next", async ctx => {
+    const game = games.get(ctx.chat.id);
+    if (!game || !game.started) return ctx.reply("Taphi hin jalqabamne. /newgame fi /join godhi.");
+    if (ctx.from.id !== game.host) return ctx.reply("Hoogganaan qofa lakkoofsa waama. / አስተናጋጁ ብቻ ይጥራ።");
+    if (game.called.size >= 75) return ctx.reply("Lakkoofsotni 75 xumuramaniiru. / 75ቱም ቁጥሮች ተጠናቀዋል።");
 
-    if (!game) return ctx.reply("Jalqaba /newgame godhi. / መጀመሪያ /newgame ይጠቀሙ።")
-    if (ctx.from.id !== game.host) {
-      return ctx.reply("Namni tapha bane qofa jalqabuu danda'a. / ጨዋታውን የከፈተው ብቻ ማስጀመር ይችላል።")
+    let n;
+    do { n = Math.floor(Math.random() * 75) + 1; } while (game.called.has(n));
+    game.called.add(n);
+    const letter = n <= 15 ? "B" : n <= 30 ? "I" : n <= 45 ? "N" : n <= 60 ? "G" : "O";
+    await ctx.reply(`🔔 ${letter}-${n}\nLakkoofsota waamaman: ${calledText(game)}\n\nKaardii kee irratti ${n} tuqi. / በካርድህ ላይ ${n} ጫን።`, gameKeyboard());
+  });
+
+  bot.command("card", async ctx => {
+    const game = games.get(ctx.chat.id);
+    const player = game?.players.get(ctx.from.id);
+    if (!player) return ctx.reply("Tapha keessa hin jirtu. /join godhi.");
+    await sendCard(ctx, game, ctx.from.id);
+  });
+
+  bot.command("bingo", async ctx => {
+    const game = games.get(ctx.chat.id);
+    const player = game?.players.get(ctx.from.id);
+    if (!game || !game.started || !player) return ctx.reply("Tapha jalqabame keessa seeni.");
+    if (!hasBingo(player)) return ctx.reply("❌ Bingo hin guunne. / ገና ቢንጎ አልሞላህም።");
+    await ctx.reply(`🏆 BINGO! ${player.name} INJIFATEERA!\n🏆 ቢንጎ! ${player.name} አሸንፏል!`);
+    games.delete(ctx.chat.id);
+  });
+
+  bot.command("endgame", async ctx => {
+    const game = games.get(ctx.chat.id);
+    if (!game) return ctx.reply("Tapha hin jiru.");
+    if (ctx.from.id !== game.host) return ctx.reply("Namni tapha bane qofa xumura.");
+    games.delete(ctx.chat.id);
+    await ctx.reply("🛑 Taphi xumurame. / ጨዋታው ተጠናቋል።", mainKeyboard());
+  });
+
+  bot.action("game:new", async ctx => {
+    await ctx.answerCbQuery();
+    await createGame(ctx);
+  });
+
+  bot.action("game:help", async ctx => {
+    await ctx.answerCbQuery();
+    await ctx.reply(messages.help);
+  });
+
+  bot.action("game:join", async ctx => {
+    await ctx.answerCbQuery();
+    const game = games.get(ctx.chat.id);
+    if (!game) return ctx.reply("Jalqaba tapha haaraa bani. /newgame");
+    if (game.started) return ctx.reply("Taphi jalqabameera.");
+    if (game.players.has(ctx.from.id)) return ctx.reply("Duraan tapha keessa jirta.");
+    if (game.players.size >= MAX_PLAYERS) return ctx.reply("Taphattoonni 20 guutamaniiru.");
+    game.players.set(ctx.from.id, {
+      name: ctx.from.first_name || "Player",
+      card: makeCard(),
+      marked: new Set(),
+      cardMessageId: null,
+    });
+    await ctx.reply(`${ctx.from.first_name || "Player"} tapha seene! / ተቀላቅሏል! (${game.players.size}/${MAX_PLAYERS})`);
+    await sendCard(ctx, game, ctx.from.id);
+  });
+
+  bot.action("game:start", async ctx => {
+    await ctx.answerCbQuery();
+    const game = games.get(ctx.chat.id);
+    if (!game) return ctx.reply("Tapha hin jiru. /newgame godhi.");
+    if (ctx.from.id !== game.host) return ctx.reply("Hoogganaan qofa jalqaba.");
+    if (game.players.size < MIN_PLAYERS) return ctx.reply("Taphattoonni yoo xiqqaate 2 ta'uu qabu.");
+    game.started = true;
+    await ctx.reply("🚀 Taphi jalqabame! Host lakkoofsa waamuuf 'Lakkoofsa Haaraa' haa tuqu.");
+  });
+
+  bot.action("game:next", async ctx => {
+    await ctx.answerCbQuery();
+    const game = games.get(ctx.chat.id);
+    if (!game?.started) return ctx.reply("Taphi hin jalqabamne.");
+    if (ctx.from.id !== game.host) return ctx.reply("Hoogganaan qofa lakkoofsa waama.");
+    if (game.called.size >= 75) return ctx.reply("Lakkoofsotni 75 xumuramaniiru.");
+    let n;
+    do { n = Math.floor(Math.random() * 75) + 1; } while (game.called.has(n));
+    game.called.add(n);
+    const letter = n <= 15 ? "B" : n <= 30 ? "I" : n <= 45 ? "N" : n <= 60 ? "G" : "O";
+    await ctx.reply(`🔔 Lakkoofsi waamame: ${letter}-${n}\n🔔 የተጠራው ቁጥር: ${letter}-${n}\n\n${calledText(game)}`);
+  });
+
+  bot.action("game:card", async ctx => {
+    await ctx.answerCbQuery();
+    const game = games.get(ctx.chat.id);
+    if (!game?.players.has(ctx.from.id)) return ctx.reply("Jalqaba tapha seeni /join.");
+    await sendCard(ctx, game, ctx.from.id);
+  });
+
+  bot.action("game:bingo", async ctx => {
+    await ctx.answerCbQuery();
+    const game = games.get(ctx.chat.id);
+    const player = game?.players.get(ctx.from.id);
+    if (!game?.started || !player) return ctx.reply("Tapha jalqabame keessa seeni.");
+    if (!hasBingo(player)) return ctx.reply("❌ Bingo hin guunne. / ቢንጎ አልሞላህም።");
+    await ctx.reply(`🏆 BINGO! ${player.name} INJIFATEERA!\n🏆 ቢንጎ! ${player.name} አሸንፏል!`);
+    games.delete(ctx.chat.id);
+  });
+
+  bot.action("game:end", async ctx => {
+    await ctx.answerCbQuery();
+    const game = games.get(ctx.chat.id);
+    if (!game) return ctx.reply("Tapha hin jiru.");
+    if (ctx.from.id !== game.host) return ctx.reply("Namni tapha bane qofa xumura.");
+    games.delete(ctx.chat.id);
+    await ctx.reply("🛑 Taphi xumurame. / ጨዋታው ተጠናቋል።", mainKeyboard());
+  });
+
+  bot.action(/^card:mark:(\d):(\d)$/, async ctx => {
+    const game = games.get(ctx.chat.id);
+    const player = game?.players.get(ctx.from.id);
+    if (!game?.started || !player) {
+      return ctx.answerCbQuery("Tapha jalqabame keessa hin jirtu.", { show_alert: true });
     }
-    if (game.started) return ctx.reply("Taphi duraan jalqabameera. / ጨዋታው ተጀምሯል።")
-    if (game.players.size < MIN_PLAYERS) {
-      return ctx.reply("Taphattoonni yoo xiqqaate 2 ta'uu qabu. / ቢያንስ 2 ተጫዋቾች ያስፈልጋሉ።")
+    const r = Number(ctx.match[1]);
+    const c = Number(ctx.match[2]);
+    const value = player.card[r][c];
+    if (value === "FREE") return ctx.answerCbQuery("FREE duraan mallatteeffameera.");
+    if (!game.called.has(value)) {
+      return ctx.answerCbQuery("Lakkoofsi kun amma hin waamamne!", { show_alert: true });
     }
-
-    game.started = true
-
-    await ctx.reply(
-      "🚀 Taphi jalqabame! / ጨዋታው ተጀምሯል!\n" +
-      "Lakkoofsa waamuuf /next barreessaa.\n" +
-      "ቁጥር ለመጥራት /next ይጻፉ።"
-    )
-  })
-
-  bot.command("next", async (ctx) => {
-    const game = games.get(ctx.chat.id)
-
-    if (!game || !game.started) {
-      return ctx.reply("Taphi hin jalqabamne. / ጨዋታው ገና አልተጀመረም።")
+    if (player.marked.has(value)) player.marked.delete(value);
+    else player.marked.add(value);
+    await ctx.answerCbQuery(player.marked.has(value) ? "Mallatteeffame!" : "Mallattoo haqame.");
+    try {
+      await ctx.editMessageReplyMarkup(cardKeyboard(player, game.called).reply_markup);
+    } catch (_) {
+      // A stale card message can be refreshed with /card.
     }
+  });
 
-    if (ctx.from.id !== game.host) {
-      return ctx.reply("Hoogganaan taphaa qofa lakkoofsa waamuu danda'a. / አስተናጋጁ ብቻ ቁጥር መጥራት ይችላል።")
+  bot.action("card:free", ctx => ctx.answerCbQuery("FREE duraan mallatteeffameera."));
     }
-
-    if (game.called.size >= 75) {
-      return ctx.reply("Lakkoofsotni 75 hundi waamamanii jiru. / 75ቱም ቁጥሮች ተጠርተዋል።")
-    }
-
-    let number
-    do {
-      number = Math.floor(Math.random() * 75) + 1
-    } while (game.called.has(number))
-
-    game.called.add(number)
-    game.lastNumber = number
-
-    const letter =
-      number <= 15 ? "B" :
-      number <= 30 ? "I" :
-      number <= 45 ? "N" :
-      number <= 60 ? "G" : "O"
-
-    await ctx.reply(
-      "🔔 Lakkoofsi waamame: " + letter + "-" + number +
-      "\n🔔 የተጠራው ቁጥር: " + letter + "-" + number +
-      "\n\nLakkoofsota waamaman: " +
-      [...game.called].sort((a, b) => a - b).join(", ")
-    )
-  })
-
-  bot.command("card", async (ctx) => {
-    const game = games.get(ctx.chat.id)
-    if (!game) return ctx.reply("Tapha hin jiru. /newgame godhi.")
-
-    const player = game.players.get(ctx.from.id)
-    if (!player) return ctx.reply("Ati tapha keessa hin jirtu. /join godhi.")
-
-    await ctx.reply(formatCard(player.card), {
-      parse_mode: "Markdown",
-    })
-  })
-
-  bot.command("bingo", async (ctx) => {
-    const game = games.get(ctx.chat.id)
-
-    if (!game || !game.started) {
-      return ctx.reply("Taphi hin jalqabamne. / ጨዋታው አልተጀመረም።")
-    }
-
-    const player = game.players.get(ctx.from.id)
-    if (!player) return ctx.reply("Ati tapha keessa hin jirtu. /join godhi.")
-
-    if (hasBingo(player.card, game.called)) {
-      await ctx.reply(
-        "🏆 BINGO! " + player.name + " INJIFATEERA!\n" +
-        "🏆 ቢንጎ! " + player.name + " አሸንፏል!\n\n" +
-        "Galatoomaa hirmaattota hundaaf! / ለሁሉም ተሳታፊዎች እናመሰግናለን!"
-      )
-      games.delete(ctx.chat.id)
-    } else {
-      await ctx.reply(
-        "❌ Bingo sirrii miti. Lakkoofsota waamaman ilaali.\n" +
-        "❌ ቢንጎው ትክክል አይደለም። የተጠሩትን ቁጥሮች ይመልከቱ።"
-      )
-    }
-  })
-
-  bot.command("leave", async (ctx) => {
-    const game = games.get(ctx.chat.id)
-    if (!game) return ctx.reply("Tapha hin jiru.")
-
-    if (game.started) {
-      return ctx.reply("Taphi jalqabamee jira; amma keessaa bahuun hin danda'amu.")
-    }
-
-    if (!game.players.has(ctx.from.id)) {
-      return ctx.reply("Ati tapha keessa hin jirtu.")
-    }
-
-    game.players.delete(ctx.from.id)
-    await ctx.reply("Tapha keessaa baate. / ከጨዋታው ወጥተሃል።")
-  })
-
-  bot.command("endgame", async (ctx) => {
-    const game = games.get(ctx.chat.id)
-
-    if (!game) return ctx.reply("Tapha hin jiru.")
-    if (ctx.from.id !== game.host) {
-      return ctx.reply("Namni tapha bane qofa xumuru danda'a. / ጨዋታውን የከፈተው ብቻ ማቋረጥ ይችላል።")
-    }
-
-    games.delete(ctx.chat.id)
-    await ctx.reply("🛑 Taphi xumurame. / ጨዋታው ተጠናቋል።")
-  })
-}
